@@ -1,0 +1,450 @@
+
+import { useEffect, useState } from 'react'
+import './App.css'
+// import api from './api'
+import api, { setAuthTokens, clearAuthTokens } from './api'
+
+
+function App() {
+  const [url, setUrl] = useState('')
+  const [customAlias, setCustomAlias] = useState('')
+  const [shortUrl, setShortUrl] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+
+  // Login states
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+
+
+
+  const [accessToken, setAccessToken] = useState(
+    sessionStorage.getItem('accessToken') || ''
+  )
+  const [refreshToken, setRefreshToken] = useState(
+    sessionStorage.getItem('refreshToken') || ''
+  )
+
+  const [isLoggedIn, setIsLoggedIn] = useState(
+    Boolean(
+      sessionStorage.getItem('accessToken') &&
+      sessionStorage.getItem('refreshToken')
+    )
+  )
+
+
+  const [loginError, setLoginError] = useState('')
+  const [myLinks, setMyLinks] = useState([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const pageSize = 5
+  const totalPages = Math.ceil(totalCount / pageSize)
+
+  const totalLinks = totalCount
+
+  const totalClicks = myLinks.reduce(
+    (total, link) => total + link.click_count,
+    0
+  )
+
+
+
+
+  // Load user's previously created URLs
+  const loadMyLinks = async (token) => {
+    try {
+      const response = await api.get('/api/urls/', {
+        params: {
+          ordering: '-created_at',
+          page: currentPage,
+          page_size: pageSize,
+        },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      setMyLinks(response.data.results || response.data)
+      setTotalCount(response.data.count || 0)
+    } catch (err) {
+      console.error('Unable to load links:', err)
+    }
+  }
+
+  useEffect(() => {
+    if (isLoggedIn && accessToken) {
+      loadMyLinks(accessToken)
+    }
+  }, [isLoggedIn, accessToken, currentPage])
+
+
+
+
+  // Login function
+  const handleLogin = async (e) => {
+    e.preventDefault()
+    setLoginError('')
+    setLoginLoading(true)
+
+    try {
+      const response = await api.post('/api/token/', {
+        username,
+        password,
+      })
+
+      const token = response.data.access
+      const refresh = response.data.refresh
+
+      setAccessToken(token)
+      setRefreshToken(refresh)
+      setAuthTokens(token, refresh)
+      setIsLoggedIn(true)
+      setPassword('')
+      await loadMyLinks(token)
+
+      // setAccessToken(response.data.access)
+      // setIsLoggedIn(true)
+      // setPassword('')
+   } catch (err) {
+    setLoginError(
+      err.response?.data?.detail || 'Invalid username or password'
+    )
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+
+  // Delete a short URL
+    
+  const handleDelete = async (id) => {
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this short URL?'
+    )
+
+    if (!confirmed) return
+
+    try {
+      await api.delete(`/api/urls/${id}/`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      })
+
+      setSuccessMessage('Short URL deleted successfully!')
+
+      if (myLinks.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => page - 1)
+      } else {
+        await loadMyLinks(accessToken)
+      }
+    } catch (err) {
+      console.error('Unable to delete URL:', err)
+      setError('Unable to delete this URL. Please try again.')
+    }
+  }
+
+
+
+
+
+
+
+  // URL shortening function
+  const handleShorten = async (e) => {
+    e.preventDefault()
+    setError('')
+    setSuccessMessage('')
+    setShortUrl('')
+    
+
+    if (!url.trim()) {
+      setError('Please enter a URL')
+      return
+    }
+
+    try {
+      new URL(url)
+    } catch {
+      setError('Please enter a valid URL including https://')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      const response = await api.post(
+        '/api/urls/',
+        {
+          original_url: url,
+          ...(customAlias.trim() && { short_code: customAlias.trim() }),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        }
+      )
+
+     setShortUrl(
+        `${api.defaults.baseURL}/${response.data.short_code}/`
+      )
+      setUrl('')
+      setCustomAlias('')
+      setSuccessMessage('Your short URL was created successfully!')
+      await loadMyLinks(accessToken)
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+        'Unable to shorten URL. Please try again.'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Copy short URL
+  const handleCopy = async () => {
+    setError('')
+    setSuccessMessage('')
+    try {
+      await navigator.clipboard.writeText(shortUrl)
+      setSuccessMessage('Short URL copied to clipboard!')
+    } catch {
+      setError('Unable to copy the URL. Please copy it manually.')
+    }
+  }
+
+  // Logout function
+  const handleLogout = () => {
+    clearAuthTokens()
+    setAccessToken('')
+    setRefreshToken('')
+    setIsLoggedIn(false)
+    setUsername('')
+    setPassword('')
+    setUrl('')
+    setShortUrl('')
+    setError('')
+    setLoginError('')
+  }
+
+  return (
+    <div className="app">
+      <header className="navbar">
+        <h2>Doc<span>Flow</span></h2>
+        <p>Simple. Fast. Short.</p>
+      </header>
+
+      <main className="hero">
+        <div className="hero-content">
+
+          {!isLoggedIn ? (
+            <>
+              <span className="tag">WELCOME TO DOCFLOW</span>
+
+              <h1>
+                Your links,
+                <br />
+                <span>made simple.</span>
+              </h1>
+
+              <p className="subtitle">
+                Login to create and manage your short links.
+              </p>
+
+              <form onSubmit={handleLogin} className="shorten-form">
+                <input
+                  type="text"
+                  placeholder="Username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                />
+
+                <input
+                  type="password"
+                  placeholder="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+
+                <button type="submit" disabled={loginLoading}>
+                  {loginLoading ? 'Logging in...' : 'Login'}
+                </button>
+              </form>
+
+              {loginError && (
+                <p className="error">{loginError}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="tag">URL SHORTENER</div>
+              <div className="dashboard-stats">
+                <div className="stat-card">
+                  <h3>Total Links</h3>
+                  <p>{totalLinks}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Total Clicks</h3>
+                  <p>{totalClicks}</p>
+                </div>
+              </div>
+
+
+              <h1>
+                Make your links
+                <br />
+                <span>short and simple.</span>
+              </h1>
+
+              <p className="subtitle">
+                Transform long URLs into short, shareable links in seconds.
+              </p>
+
+              <form onSubmit={handleShorten} className="shorten-form">
+                <input
+                  type="url"
+                  placeholder="Paste your long URL here..."
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  value={customAlias}
+                  onChange={(e) => setCustomAlias(e.target.value)}
+                  placeholder="Custom alias (optional)"
+                />
+
+                <button type="submit" disabled={loading}>
+                  {loading ? 'Shortening...' : 'Shorten URL →'}
+                </button>
+              </form>
+
+              {error && <p className="error">{error}</p>}
+              {successMessage && (
+                <p className="success-message">{successMessage}</p>
+              )}
+
+              {shortUrl && (
+                <div className="result">
+                  <span>{shortUrl}</span>
+                  <button type="button" onClick={handleCopy}>
+                    Copy
+                  </button>
+                </div>
+              )}
+
+              <div className="my-links">
+                <h2>My Links</h2>
+
+                {myLinks.length === 0 ? (
+                  <p>No links created yet.</p>
+                ) : (
+                  myLinks.map((link) => (
+                    <div className="link-item" key={link.id}>
+                      <div>
+                        <p>{link.original_url}</p>
+                        <a
+                          href={`${api.defaults.baseURL}/${link.short_code}/`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {api.defaults.baseURL}/{link.short_code}/
+                        </a>
+                        <small>Clicks: {link.click_count}</small>
+                      </div>
+
+                      {/* <button
+                        type="button"
+                        onClick={() =>
+                          navigator.clipboard.writeText(
+                            `${api.defaults.baseURL}/${link.short_code}/`
+                          )
+                        }
+                      >
+                        Copy
+                      </button> */}
+
+                  <div className="link-actions">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigator.clipboard.writeText(
+                          `${api.defaults.baseURL}/${link.short_code}/`
+                        )
+                      }
+                    >
+                      Copy
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(link.id)}
+                      className="delete-btn"
+                    >
+                      Delete
+                    </button>
+                  </div>
+
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {totalPages > 1 && (
+                <div className="pagination">
+                  <button
+                    type="button"
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(currentPage - 1)}
+                  >
+                    Previous
+                  </button>
+
+                  <span>
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPage === totalPages}
+                    onClick={() => setCurrentPage(currentPage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+
+
+
+
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="logout-btn"
+              >
+                Logout
+              </button>
+            </>
+          )}
+
+        </div>
+      </main>
+
+      <footer>
+        © 2026 DocFlow. All rights reserved.
+      </footer>
+    </div>
+  )
+}
+
+export default App
+

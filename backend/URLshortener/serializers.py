@@ -15,7 +15,7 @@ class ShortURLSerializer(serializers.ModelSerializer):
         model = ShortURL
         fields = "__all__"
         # read_only_fields = ['short_code', 'click_count', 'created_at']
-        read_only_fields = ['click_count', 'created_at']
+        read_only_fields = ['click_count', 'created_at', 'owner']
         extra_kwargs = {}
 
 

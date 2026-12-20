@@ -1,7 +1,27 @@
+
 from django.db import models
+from django.conf import settings
 
 
 class ShortURL(models.Model):
+
+    # owner = models.ForeignKey(
+    #     settings.AUTH_USER_MODEL,
+    #     on_delete=models.CASCADE,
+    #     related_name='short_urls'
+    # )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='short_urls'
+    )
+    # owner = models.ForeignKey(
+    #     settings.AUTH_USER_MODEL,
+    #     on_delete=models.CASCADE,
+    #     related_name='short_urls',
+    #     null=True,
+    #     blank=True
+    # )
 
     original_url = models.URLField(max_length=2048)
 

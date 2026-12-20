@@ -1,7 +1,9 @@
 # from django.shortcuts import render
 
 # Create your views here.
-from rest_framework.decorators import api_view
+# from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -15,16 +17,22 @@ from django.db.models import Q
 
 from .pagination import ShortURLPagination
 
+from drf_spectacular.utils import extend_schema
 
-
-
+@extend_schema(
+    request=ShortURLSerializer,
+    responses={201: ShortURLSerializer},
+    methods=['POST']
+)
 
 @api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
 def url_list_create(request):
 
     if request.method == 'GET':
         search = request.query_params.get('search')
-        urls = ShortURL.objects.all()
+        # urls = ShortURL.objects.all()
+        urls = ShortURL.objects.filter(owner=request.user)
         if search:
             urls = urls.filter(
                 Q(short_code__icontains=search) |
@@ -69,7 +77,8 @@ def url_list_create(request):
         serializer = ShortURLSerializer(data=request.data)
 
         if serializer.is_valid():
-            serializer.save()
+            # serializer.save()
+            serializer.save(owner=request.user)
             return Response(
                 serializer.data,
                 status=status.HTTP_201_CREATED
@@ -88,9 +97,11 @@ def url_list_create(request):
 
 
 @api_view(['GET', 'DELETE'])
+@permission_classes([IsAuthenticated])
 def url_detail(request, pk):
 
-    url = get_object_or_404(ShortURL, pk=pk)
+    # url = get_object_or_404(ShortURL, pk=pk)
+    url = get_object_or_404(ShortURL, pk=pk, owner=request.user)
 
     if request.method == 'GET':
         serializer = ShortURLSerializer(url)
@@ -108,9 +119,11 @@ def url_detail(request, pk):
 
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def url_analytics(request, pk):
 
-    url = get_object_or_404(ShortURL, pk=pk)
+    # url = get_object_or_404(ShortURL, pk=pk)
+    url = get_object_or_404(ShortURL, pk=pk, owner=request.user)
 
     is_expired = (
         url.expires_at is not None
