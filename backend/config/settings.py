@@ -243,4 +243,5 @@ if not DEBUG:
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
+    "https://docflow-frontend-l4ar.onrender.com",
 ]
