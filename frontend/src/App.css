@@ -742,3 +742,22 @@ button:disabled {
     margin: 35px auto;
   }
 }
+/* Recruiter Dashboard - Full Width Layout */
+.dashboard-layout.guest-layout {
+  grid-template-columns: 1fr;
+}
+
+.guest-layout .links-panel {
+  width: 100%;
+}
+/* Recruiter Read-only Badge */
+.guest-preview-badge {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: #e8f0fe;
+  color: #3156a3;
+  font-size: 13px;
+  font-weight: 600;
+}

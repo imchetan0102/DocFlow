@@ -28,28 +28,43 @@ function App() {
       sessionStorage.getItem('refreshToken')
     )
   )
+  const [showOwnerLogin, setShowOwnerLogin] = useState(false)
+  // Public Dashboard
+  const [publicStats, setPublicStats] = useState(null)
+  const [publicLoading, setPublicLoading] = useState(true)
 
   const [loginError, setLoginError] = useState('')
   const [myLinks, setMyLinks] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
 
-  const pageSize = 5
-  const totalPages = Math.ceil(totalCount / pageSize)
-  const totalLinks = totalCount
 
- const totalClicks = myLinks.reduce(
-      (total, link) => total + link.click_count,
-    0
-  )
 
-  const activeLinks = myLinks.filter(
-    (link) => link.is_active
-  ).length
 
-  const customAliases = myLinks.filter(
-    (link) => link.short_code
-  ).length
+
+
+
+ const pageSize = 5
+
+const allLinks = publicStats?.links || []
+
+const totalPages = Math.ceil(allLinks.length / pageSize)
+
+const displayedLinks = allLinks.slice(
+  (currentPage - 1) * pageSize,
+  currentPage * pageSize
+)
+
+const totalLinks = publicStats?.total_links ?? 0
+
+const totalClicks = publicStats?.total_clicks ?? 0
+
+const activeLinks = publicStats?.active_links ?? 0
+
+const customAliases = allLinks.filter(
+  (link) => link.short_code
+).length
+
 
   // Load user's links
   const loadMyLinks = async (token) => {
@@ -78,6 +93,29 @@ function App() {
     }
   }, [isLoggedIn, accessToken, currentPage])
 
+
+
+
+
+  // Load public dashboard for everyone
+ // Load public dashboard
+  const loadPublicDashboard = async () => {
+    try {
+      const response = await api.get('/api/public/dashboard/')
+      setPublicStats(response.data)
+    } catch (err) {
+      console.error('Unable to load public dashboard:', err)
+    } finally {
+      setPublicLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadPublicDashboard()
+  }, [])
+
+
+
   // Login
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -97,9 +135,11 @@ function App() {
       setRefreshToken(refresh)
       setAuthTokens(token, refresh)
       setIsLoggedIn(true)
+      setShowOwnerLogin(false)
       setPassword('')
 
       await loadMyLinks(token)
+      await loadPublicDashboard()
     } catch (err) {
       setLoginError(
         err.response?.data?.detail || 'Invalid username or password'
@@ -109,9 +149,65 @@ function App() {
     }
   }
 
+
+
+
+//   // Public Recruiter Access
+// const handleGuestAccess = async (e) => {
+//   e.preventDefault()
+
+//   const name = guestNameInput.trim()
+
+//   if (!name) {
+//     setGuestError('Please enter your name.')
+//     return
+//   }
+
+//   setGuestLoading(true)
+//   setGuestError('')
+
+//   try {
+//     const response = await api.get('/api/public/dashboard/')
+
+//     setPublicStats(response.data)
+//     setGuestName(name)
+//     setIsGuest(true)
+//     setCurrentPage(1)
+
+//   } catch (err) {
+//     console.error('Unable to load public dashboard:', err)
+//     setGuestError(
+//       'Unable to load the dashboard. Please try again.'
+//     )
+//   } finally {
+//     setGuestLoading(false)
+//   }
+// }
+
+
+
+
+
+// // Exit Recruiter Preview
+// const handleGuestExit = () => {
+//   setIsGuest(false)
+//   setGuestName('')
+//   setGuestNameInput('')
+//   setPublicStats(null)
+//   setGuestError('')
+//   setError('')
+//   setSuccessMessage('')
+//   setShortUrl('')
+// }
+
+
+
+
+
+
   // Delete URL
   const handleDelete = async (id) => {
-    const confirmed = window.confirm(
+  const confirmed = window.confirm(
       'Are you sure you want to delete this short URL?'
     )
 
@@ -121,19 +217,13 @@ function App() {
     setSuccessMessage('')
 
     try {
-      await api.delete(`/api/urls/${id}/`, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
+      await api.delete(`/api/urls/${id}/`)
 
       setSuccessMessage('Short URL deleted successfully!')
 
-      if (myLinks.length === 1 && currentPage > 1) {
-        setCurrentPage((page) => page - 1)
-      } else {
-        await loadMyLinks(accessToken)
-      }
+      const response = await api.get('/api/public/dashboard/')
+      setPublicStats(response.data)
+
     } catch (err) {
       console.error('Unable to delete URL:', err)
       setError('Unable to delete this URL. Please try again.')
@@ -141,62 +231,56 @@ function App() {
   }
 
   // Shorten URL
-  const handleShorten = async (e) => {
-    e.preventDefault()
-    setError('')
-    setSuccessMessage('')
-    setShortUrl('')
+ const handleShorten = async (e) => {
+  e.preventDefault()
+  setError('')
+  setSuccessMessage('')
+  setShortUrl('')
 
-    if (!url.trim()) {
-      setError('Please enter a URL')
-      return
-    }
-
-    try {
-      const parsedUrl = new URL(url)
-      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        throw new Error('Invalid protocol')
-      }
-    } catch {
-      setError('Please enter a valid URL including https://')
-      return
-    }
-
-    setLoading(true)
-
-    try {
-      const response = await api.post(
-        '/api/urls/',
-        {
-          original_url: url.trim(),
-          ...(customAlias.trim() && {
-            short_code: customAlias.trim(),
-          }),
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      )
-
-      setShortUrl(
-        `${api.defaults.baseURL}/${response.data.short_code}/`
-      )
-
-      setUrl('')
-      setCustomAlias('')
-      setSuccessMessage('Your short URL is ready! 🎉')
-      await loadMyLinks(accessToken)
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Unable to shorten URL. Please try again.'
-      )
-    } finally {
-      setLoading(false)
-    }
+  if (!url.trim()) {
+    setError('Please enter a URL')
+    return
   }
+
+  try {
+    const parsedUrl = new URL(url)
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      throw new Error('Invalid protocol')
+    }
+  } catch {
+    setError('Please enter a valid URL including https://')
+    return
+  }
+
+  setLoading(true)
+
+  try {
+    const response = await api.post('/api/urls/', {
+      original_url: url.trim(),
+      ...(customAlias.trim() && {
+        short_code: customAlias.trim(),
+      }),
+    })
+
+    setShortUrl(
+      `${api.defaults.baseURL}/${response.data.short_code}/`
+    )
+
+    setUrl('')
+    setCustomAlias('')
+    setSuccessMessage('Your short URL is ready! 🎉')
+
+    await loadPublicDashboard()
+
+  } catch (err) {
+    setError(
+      err.response?.data?.detail ||
+      'Unable to shorten URL. Please try again.'
+    )
+  } finally {
+    setLoading(false)
+  }
+}
 
   // Copy generated URL
   const handleCopy = async () => {
@@ -255,12 +339,28 @@ function App() {
               Logout ↗
             </button>
           )}
+
+          {!isLoggedIn && !showOwnerLogin && (
+            <button
+              type="button"
+              onClick={() => setShowOwnerLogin(true)}
+              className="nav-logout"
+            >
+              Owner Login ↗
+            </button>
+          )}
         </div>
       </header>
 
+
+
+
+
+
+
       <main className="main-content">
 
-        {!isLoggedIn ? (
+        {showOwnerLogin && !isLoggedIn ? (
 
           /* Login screen */
           <section className="login-section">
@@ -275,6 +375,29 @@ function App() {
             <p className="subtitle">
               Your links deserve to be short, smart and simple.
             </p>
+
+            {/* Recruiter Public Access
+            <form onSubmit={handleGuestAccess} className="login-form">
+              <label>Explore as a Recruiter</label>
+
+              <input
+                type="text"
+                placeholder="Enter your name"
+                value={guestNameInput}
+                onChange={(e) => setGuestNameInput(e.target.value)}
+                required
+              />
+
+              <button type="submit" disabled={guestLoading}>
+                {guestLoading ? 'Loading Dashboard...' : 'Explore DocFlow →'}
+              </button>
+            </form>
+
+            {guestError && <p className="error">{guestError}</p>}
+
+            <p className="subtitle">— OR OWNER SIGN IN —</p> */}
+
+
 
             <form onSubmit={handleLogin} className="login-form">
               <label>Username</label>
@@ -303,9 +426,24 @@ function App() {
             {loginError && (
               <p className="error">{loginError}</p>
             )}
+            <button
+              type="button"
+              onClick={() => setShowOwnerLogin(false)}
+              className="nav-logout"
+            >
+              ← Back to Dashboard
+            </button>
           </section>
 
         ) : (
+
+
+
+
+
+
+
+
 
           /* Dashboard */
 
@@ -317,7 +455,11 @@ function App() {
               <h1>Link Management Dashboard</h1>
               <p>Transform long URLs into powerful, trackable short links with advanced analytics.</p>
               <div className="personal-greeting">
-                Welcome back, <strong>Chetan!</strong> 👋
+                {isLoggedIn ? (
+                  <>Welcome back, <strong>Chetan!</strong> 👋</>
+                ) : (
+                  <>Welcome to <strong>DocFlow!</strong> 👋</>
+                )}
               </div>
             </div>
 
@@ -347,8 +489,8 @@ function App() {
                   <span>📊</span>
                   <span className="stat-line purple"></span>
                 </div>
-                <h2>{myLinks.length}</h2>
-                <p>Links on This Page</p>
+                <h2>{displayedLinks.length}</h2>
+                <p>Links Available</p>
               </div>
 
               <div className="stat-card">
@@ -357,7 +499,7 @@ function App() {
                   <span className="stat-line orange"></span>
                 </div>
                 <h2>{activeLinks}</h2>
-                <p>Active Links on This Page</p>
+                <p>Active Links</p>
               </div>
 
             </div>
@@ -365,67 +507,67 @@ function App() {
             {/* Main two-column layout */}
             <div className="dashboard-layout">
 
+
+
+
               {/* Left: Create short link */}
-              <div className="create-panel">
-
-                <div className="panel-banner create-banner">
-                  <h2>Create Short Link</h2>
-                  <p>Transform your long URLs instantly.</p>
-                </div>
-
-                <div className="panel-content">
-                  <div className="panel-heading">
-                    <span>✂️</span>
-                    <div>
-                      <h2>Shorten Your URL</h2>
-                      <p>Turn long links into shareable URLs.</p>
-                    </div>
+                <div className="create-panel">
+                  <div className="panel-banner create-banner">
+                    <h2>Create Short Link</h2>
+                    <p>Transform your long URLs instantly.</p>
                   </div>
+                  <div className="panel-content">
 
-                  <form onSubmit={handleShorten} className="shorten-form">
-
-                    <label>Original URL</label>
-                    <input
-                      type="url"
-                      placeholder="https://example.com/very-long-url"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      required
-                    />
-
-                    <label>Custom Alias <span>(optional)</span></label>
-                    <input
-                      type="text"
-                      placeholder="e.g. my-awesome-link"
-                      value={customAlias}
-                      onChange={(e) => setCustomAlias(e.target.value)}
-                    />
-
-                    <button type="submit" disabled={loading}>
-                      {loading ? 'Creating...' : '✦ Shorten URL'}
-                    </button>
-
-                  </form>
-
-                  {error && <p className="error">{error}</p>}
-                  {successMessage && (
-                    <p className="success-message">{successMessage}</p>
-                  )}
-
-                  {shortUrl && (
-                    <div className="result">
-                      <small>Your new short link</small>
-                      <a href={shortUrl} target="_blank" rel="noreferrer">
-                        {shortUrl}
-                      </a>
-                      <button type="button" onClick={handleCopy}>
-                        Copy Link
-                      </button>
+                    <div className="panel-heading">
+                      <span>✂️</span>
+                      <div>
+                        <h2>Shorten Your URL</h2>
+                        <p>Turn long links into shareable URLs.</p>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
+                    <form onSubmit={handleShorten} className="shorten-form">
+                      <label>Original URL</label>
+                      <input
+                        type="url"
+                        placeholder="https://example.com/very-long-url"
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        required
+                      />
+                      <label>Custom Alias <span>(optional)</span></label>
+                      <input
+                        type="text"
+                        placeholder="e.g. my-awesome-link"
+                        value={customAlias}
+                        onChange={(e) => setCustomAlias(e.target.value)}
+                      />
 
+                      <button type="submit" disabled={loading}>
+                        {loading ? 'Creating...' : '✦ Shorten URL'}
+                      </button>
+
+                    </form>
+
+                    {error && <p className="error">{error}</p>}
+
+                    {successMessage && (
+                      <p className="success-message">{successMessage}</p>
+                    )}
+
+                    {shortUrl && (
+                      <div className="result">
+                        <small>Your new short link</small>
+                        <a href={shortUrl} target="_blank" rel="noreferrer">
+                          {shortUrl}
+                        </a>
+                        <button type="button" onClick={handleCopy}>
+                          Copy Link
+                        </button>
+                      </div>
+                    )}
+
+                  </div>
+                </div>
               {/* Right: Your links */}
               <div className="links-panel">
 
@@ -440,11 +582,11 @@ function App() {
                 <div className="panel-content">
 
                   <div className="links-heading">
-                    <h2>Your Links ({totalCount})</h2>
+                    <h2>Your Links ({totalLinks})</h2>
                     <span>↗ {totalClicks} Total Clicks</span>
                   </div>
 
-                  {myLinks.length === 0 ? (
+                  {displayedLinks.length === 0 ? (
                     <div className="empty-state">
                       <div>🔗</div>
                       <h3>No links yet</h3>
@@ -453,8 +595,8 @@ function App() {
                   ) : (
                     <div className="links-list">
 
-                      {myLinks.map((link) => (
-                        <div className="link-item" key={link.id}>
+                      {displayedLinks.map((link) => (
+                        <div className="link-item" key={link.short_code}>
 
                           <div className="link-details">
                             <p className="original-url">
@@ -498,13 +640,14 @@ function App() {
                               Copy
                             </button>
 
-                            <button
-                              type="button"
-                              className="delete-btn"
-                              onClick={() => handleDelete(link.id)}
-                            >
-                              Delete
-                            </button>
+                            {link.can_delete && (
+                              <button
+                                onClick={() => handleDelete(link.id)}
+                                className="delete-btn"
+                              >
+                                Delete
+                              </button>
+                            )}
 
                           </div>
                         </div>
