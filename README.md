@@ -197,7 +197,7 @@ Swagger documentation:
 
 ## Author
 
-**YChetan Khadse**
+**Chetan Khadse**
 
 GitHub: [@imchetan0102](https://github.com/imchetan0102)
 
